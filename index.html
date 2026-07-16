@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="theme-color" content="#ffffff" />
+<title>東京行程規劃 Tokyo Transit Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>html,body{margin:0;padding:0;background:#f3f4f6}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo } = React;
+
+/* ─── 路線資料（官方線色、代碼、典型班距與首末班） ─── */
+const LINES = {
+  JY: { name: "JR山手線", color: "#80C241", freq: "尖峰約2–4分／離峰約5分", hours: "首班約04:30・末班約01:00" },
+  JC: { name: "JR中央線快速", color: "#F15A22", freq: "尖峰約3–5分／離峰約7分", hours: "首班約04:40・末班約00:40" },
+  JB: { name: "JR總武線各停", color: "#FFD400", freq: "尖峰約3–5分／離峰約6分", hours: "首班約04:40・末班約00:30" },
+  JE: { name: "JR京葉線", color: "#C9242F", freq: "尖峰約4–6分／離峰約10分", hours: "首班約04:55・末班約00:30" },
+  G:  { name: "銀座線", color: "#FF9500", freq: "尖峰約2–3分／離峰約5分", hours: "首班約05:00・末班約00:30" },
+  M:  { name: "丸之內線", color: "#F62E36", freq: "尖峰約2–4分／離峰約5分", hours: "首班約05:00・末班約00:20" },
+  H:  { name: "日比谷線", color: "#B5B5AC", freq: "尖峰約2–4分／離峰約5分", hours: "首班約05:00・末班約00:25" },
+  T:  { name: "東西線", color: "#009BBF", freq: "尖峰約2–3分／離峰約5分", hours: "首班約05:00・末班約00:25" },
+  C:  { name: "千代田線", color: "#00BB85", freq: "尖峰約2–3分／離峰約5分", hours: "首班約05:00・末班約00:20" },
+  Y:  { name: "有樂町線", color: "#C1A470", freq: "尖峰約3–5分／離峰約6分", hours: "首班約05:00・末班約00:20" },
+  Z:  { name: "半藏門線", color: "#8F76D6", freq: "尖峰約3–5分／離峰約6分", hours: "首班約05:00・末班約00:20" },
+  N:  { name: "南北線", color: "#00AC9B", freq: "尖峰約4–6分／離峰約7分", hours: "首班約05:00・末班約00:15" },
+  F:  { name: "副都心線", color: "#9C5E31", freq: "尖峰約3–5分／離峰約6分", hours: "首班約05:00・末班約00:15" },
+  A:  { name: "都營淺草線", color: "#EC6E65", freq: "尖峰約3–5分／離峰約6分", hours: "首班約05:00・末班約00:15" },
+  I:  { name: "都營三田線", color: "#006AB8", freq: "尖峰約3–5分／離峰約7分", hours: "首班約05:00・末班約00:15" },
+  E:  { name: "都營大江戶線", color: "#B6007A", freq: "尖峰約4–6分／離峰約6分", hours: "首班約05:00・末班約00:20" },
+  U:  { name: "百合海鷗號", color: "#29469B", freq: "尖峰約4分／離峰約5–8分", hours: "首班約05:45・末班約00:30" },
+  IN: { name: "京王井之頭線", color: "#DD0077", freq: "尖峰約2–4分／離峰約6分", hours: "首班約05:00・末班約00:40" },
+  SKY: { name: "京成Skyliner", color: "#005AAB", freq: "白天約每20分一班（部分時段40分）", hours: "上野發首班約05:58・機場發末班約23:00" },
+  KSA: { name: "京成Access特急", color: "#F7931D", freq: "約每40分一班", hours: "首班約05:40・末班約23:00" },
+  NEX: { name: "JR成田特快 N'EX", color: "#DF0029", freq: "約每30分一班", hours: "機場發首班約07:37・末班約21:44" },
+  HB:  { name: "高速巴士(富士急・京王)", color: "#1E7145", freq: "新宿發約每30分一班(需事先訂位)", hours: "新宿首班約06:45・河口湖回程末班約20:45" },
+  FE:  { name: "JR特急 富士回遊", color: "#7C3A9D", freq: "每日3班直達(假日加開),全車對號座", hours: "新宿發約07:30・08:30・09:30" },
+  RTB: { name: "河口湖周遊巴士(紅線)", color: "#C8161D", freq: "約每15分一班", hours: "河口湖站發約09:00–17:45" },
+  RTBY: { name: "河口湖周遊巴士(黃線)", color: "#FFD400", freq: "約每40–60分一班,班次少務必先查時刻表", hours: "出發前查富士急巴士官網當日時刻" },
+  FL:  { name: "富士湖號F-Line/河口湖線(往忍野・山中湖)", color: "#F08300", freq: "含各系統每小時約2–3班", hours: "營運約07:00–18:30・回程末班約18時前後" },
+  KO:  { name: "京王線(往高尾山口)", color: "#DD0077", freq: "直達特急約每20分一班", hours: "新宿首班約05:00・高尾山口回程末班約23時" },
+  JS:  { name: "JR湘南新宿線", color: "#E21F26", freq: "約每10–15分一班", hours: "首班約06:00・末班約23:30" },
+  MM:  { name: "港未來線(直通東急東橫線)", color: "#14509E", freq: "約每5分一班", hours: "首班約05:10・末班約00:10" },
+  WALK: { name: "步行", color: "#9CA3AF", freq: "—", hours: "—" },
+};
+
+/* ─── 景點資料庫：最近車站、步行時間、月台方向 ─── */
+const SPOTS = [
+  { id: "nrt-t1", name: "成田機場 第1航廈", area: "成田機場", station: "成田機場站（第1航廈）", walk: 1, lines: [
+    { key: "SKY", code: "KS42", platform: "B1京成月台｜Skyliner全車對號座，上車前先購票劃位｜至日暮里約41分、上野約44分" },
+    { key: "KSA", code: "KS42", platform: "B1京成月台（依看板分流）｜直通都營淺草線，至押上約50分、淺草約56分，免轉乘" },
+    { key: "NEX", code: "NEX", platform: "B1 JR月台｜全車對號座｜至東京約53分、澀谷約75分、新宿約81分" } ] },
+  { id: "nrt-t23", name: "成田機場 第2・3航廈", area: "成田機場", station: "機場第2大樓站", walk: 3, lines: [
+    { key: "SKY", code: "KS41", platform: "B1京成月台 1號月台｜Skyliner往上野方向，第3航廈旅客需步行至第2航廈搭車" },
+    { key: "KSA", code: "KS41", platform: "B1京成月台 2號月台｜直通都營淺草線（淺草・押上・新橋）" },
+    { key: "NEX", code: "NEX", platform: "B1 JR月台｜往東京・新宿・澀谷方向" } ] },
+  { id: "nippori", name: "日暮里（Skyliner ⇄ 山手線轉乘站）", area: "轉乘樞紐", station: "日暮里站", walk: 0, lines: [
+    { key: "SKY", code: "KS02", platform: "京成1號月台 往成田機場｜站內轉乘JR約3–5分，回程建議由此上車" },
+    { key: "JY", code: "JY07", platform: "11號月台 內回 往上野・東京｜12號月台 外回 往池袋・新宿" } ] },
+  { id: "sensoji", name: "淺草寺・仲見世通", area: "淺草", station: "淺草站", walk: 2, lines: [
+    { key: "G", code: "G19", platform: "1號月台 往澀谷方向｜2號月台 本站為起訖站" },
+    { key: "A", code: "A18", platform: "1號月台 往押上・成田機場｜2號月台 往西馬込・羽田機場" } ] },
+  { id: "skytree", name: "東京晴空塔", area: "押上", station: "押上站", walk: 1, lines: [
+    { key: "Z", code: "Z14", platform: "1・2號月台 往澀谷方向（本站為起訖站）" },
+    { key: "A", code: "A20", platform: "1號月台 往西馬込・羽田機場｜2號月台 往青砥・成田機場" } ] },
+  { id: "meiji", name: "明治神宮", area: "原宿", station: "原宿站／明治神宮前站", walk: 1, lines: [
+    { key: "JY", code: "JY19", platform: "1號月台 外回 往新宿・池袋｜2號月台 內回 往澀谷・品川" },
+    { key: "C", code: "C03", platform: "1號月台 往代代木上原｜2號月台 往大手町・北綾瀨" },
+    { key: "F", code: "F15", platform: "4號月台 往澀谷｜5號月台 往池袋・和光市" } ] },
+  { id: "shibuya", name: "澀谷十字路口・SHIBUYA SKY", area: "澀谷", station: "澀谷站", walk: 3, lines: [
+    { key: "JY", code: "JY20", platform: "1號月台 內回 往品川・東京｜2號月台 外回 往新宿・池袋" },
+    { key: "G", code: "G01", platform: "1・2號月台 往淺草方向（本站為起訖站）" },
+    { key: "Z", code: "Z01", platform: "1號月台 往押上｜2號月台 往中央林間（直通東急）" } ] },
+  { id: "gyoen", name: "新宿御苑", area: "新宿", station: "新宿御苑前站", walk: 5, lines: [
+    { key: "M", code: "M10", platform: "1號月台 往荻窪｜2號月台 往池袋" } ] },
+  { id: "tower", name: "東京鐵塔", area: "芝公園", station: "赤羽橋站", walk: 5, lines: [
+    { key: "E", code: "E21", platform: "1號月台 往大門・兩國｜2號月台 往六本木・都廳前" } ] },
+  { id: "ueno", name: "上野公園・上野動物園", area: "上野", station: "上野站", walk: 5, lines: [
+    { key: "JY", code: "JY05", platform: "2號月台 內回 往東京・品川｜3號月台 外回 往日暮里・池袋" },
+    { key: "G", code: "G16", platform: "1號月台 往澀谷｜2號月台 往淺草" },
+    { key: "H", code: "H18", platform: "1號月台 往中目黑｜2號月台 往北千住" } ] },
+  { id: "akiba", name: "秋葉原電器街", area: "秋葉原", station: "秋葉原站", walk: 1, lines: [
+    { key: "JY", code: "JY03", platform: "1號月台 內回 往東京｜2號月台 外回 往上野・池袋" },
+    { key: "H", code: "H16", platform: "1號月台 往中目黑｜2號月台 往北千住" } ] },
+  { id: "tsukiji", name: "築地場外市場", area: "築地", station: "築地站", walk: 1, lines: [
+    { key: "H", code: "H11", platform: "1號月台 往北千住｜2號月台 往中目黑" } ] },
+  { id: "toyosu", name: "豐洲市場（千客萬來）", area: "豐洲", station: "市場前站", walk: 2, lines: [
+    { key: "U", code: "U14", platform: "1號月台 往豐洲｜2號月台 往新橋" } ] },
+  { id: "odaiba", name: "台場（彩虹大橋・teamLab）", area: "台場", station: "台場站", walk: 3, lines: [
+    { key: "U", code: "U07", platform: "1號月台 往豐洲｜2號月台 往新橋" } ] },
+  { id: "kokyo", name: "皇居東御苑", area: "丸之內", station: "大手町站", walk: 5, lines: [
+    { key: "M", code: "M18", platform: "1號月台 往荻窪｜2號月台 往池袋" },
+    { key: "C", code: "C11", platform: "1號月台 往代代木上原｜2號月台 往北綾瀨" },
+    { key: "T", code: "T09", platform: "1號月台 往中野｜2號月台 往西船橋" } ] },
+  { id: "ginza", name: "銀座（GINZA SIX・和光）", area: "銀座", station: "銀座站", walk: 1, lines: [
+    { key: "G", code: "G09", platform: "1號月台 往澀谷｜2號月台 往淺草" },
+    { key: "M", code: "M16", platform: "1號月台 往荻窪｜2號月台 往池袋" },
+    { key: "H", code: "H09", platform: "1號月台 往中目黑｜2號月台 往北千住" } ] },
+  { id: "roppongi", name: "六本木之丘・森美術館", area: "六本木", station: "六本木站", walk: 3, lines: [
+    { key: "H", code: "H04", platform: "1號月台 往北千住｜2號月台 往中目黑" },
+    { key: "E", code: "E23", platform: "4號月台 往大門｜7號月台 往都廳前・光丘" } ] },
+  { id: "kichijoji", name: "吉祥寺・井之頭恩賜公園", area: "吉祥寺", station: "吉祥寺站", walk: 5, lines: [
+    { key: "JC", code: "JC11", platform: "3・4號月台 往新宿・東京｜1・2號月台 往三鷹・高尾" },
+    { key: "IN", code: "IN17", platform: "1・2號月台 往澀谷（本站為起訖站）" } ] },
+  { id: "ghibli", name: "三鷹之森吉卜力美術館", area: "三鷹", station: "三鷹站", walk: 15, lines: [
+    { key: "JC", code: "JC12", platform: "5・6號月台 往新宿・東京｜南口出站，沿玉川上水步行或搭社區巴士" } ] },
+  { id: "disney", name: "東京迪士尼度假區", area: "舞濱", station: "舞濱站", walk: 5, lines: [
+    { key: "JE", code: "JE07", platform: "1號月台 往東京｜2號月台 往蘇我・海濱幕張" } ] },
+  { id: "ikebukuro", name: "池袋・太陽城水族館", area: "池袋", station: "池袋站", walk: 8, lines: [
+    { key: "JY", code: "JY13", platform: "5–8號月台 內外回請看月台顯示" },
+    { key: "M", code: "M25", platform: "1・2號月台 往荻窪（本站為起訖站）" },
+    { key: "Y", code: "Y09", platform: "1號月台 往新木場｜2號月台 往和光市" } ] },
+  { id: "yanaka", name: "谷中銀座商店街", area: "谷根千", station: "日暮里站", walk: 5, lines: [
+    { key: "JY", code: "JY07", platform: "11號月台 內回 往上野・東京｜12號月台 外回 往田端・池袋" } ] },
+  { id: "kagurazaka", name: "神樂坂", area: "神樂坂", station: "飯田橋站", walk: 3, lines: [
+    { key: "T", code: "T06", platform: "1號月台 往西船橋｜2號月台 往中野" },
+    { key: "E", code: "E06", platform: "1號月台 往都廳前・光丘｜2號月台 往兩國・大門" } ] },
+  { id: "busta", name: "バスタ新宿(新宿高速巴士總站)", area: "新宿", station: "新宿站 新南口直結", walk: 1, lines: [
+    { key: "HB", code: "HB", platform: "4樓乘車處(往河口湖多在B4–B6閘口,依當日看板)｜車程約1小時45分｜建議於highway-buses.jp或富士急App提前訂位" },
+    { key: "JY", code: "JY17", platform: "山手線月台出站後走「新南改札」上樓即達,轉乘約5分" } ] },
+  { id: "kawaguchiko", name: "河口湖(富士山・天上山纜車)", area: "富士五湖", station: "河口湖站/站前巴士總站", walk: 1, lines: [
+    { key: "HB", code: "HB", platform: "回程:河口湖站前1・2號乘車處 往新宿(バスタ新宿)｜旺季末班常滿座,抵達時先劃回程位" },
+    { key: "FE", code: "FE", platform: "去程:新宿站JR 9・10號月台 直達約1小時52分｜回程末班約17:38發,錯過需在大月轉車" },
+    { key: "RTB", code: "RTB", platform: "站前1號乘車處 紅線往遊覽船・纜車・音樂盒之森美術館,兩日券可無限搭乘" },
+    { key: "RTBY", code: "Y", platform: "河口湖站前發車,經纜車站・河口湖美術館後轉往甲府方向｜注意別坐過站,周遊券適用區間有限(約至河口局前),超過需另付車資" } ] },
+  { id: "oshino", name: "忍野八海", area: "忍野村", station: "忍野八海巴士站", walk: 5, lines: [    { key: "FL", code: "F", platform: "去程:河口湖站前乘車處搭「ふじっ湖号」或河口湖線(往御殿場/山中湖方向),車程約25分,於「忍野八海」站下車｜紅綠藍周遊巴士到不了這裡" },
+    { key: "HB", code: "HB", platform: "回程注意:巴士末班約18時前後,下車時先確認回程站牌位置(停車場旁)與時刻｜可刷Suica,或用富士吉田・忍野・山中湖周遊券/Mt.Fuji Pass" } ] },
+  { id: "oishi", name: "大石公園(河口湖自然生活館)", area: "河口湖北岸", station: "河口湖自然生活館巴士站(紅線終點)", walk: 1, lines: [
+    { key: "RTB", code: "RTB", platform: "去程:河口湖站前1號乘車處搭紅線至終點站,車程約30分｜回程在下車處搭反向紅線回河口湖站(末班約18:27)｜櫻花・紅葉季湖畔常塞車,20分車程可能變1小時,回程要抓緩衝" } ] },
+  { id: "gracery", name: "格拉斯麗新宿飯店(哥吉拉飯店)", area: "歌舞伎町", station: "新宿站東口", walk: 5, lines: [
+    { key: "JY", code: "JY17", platform: "出發:步行約5分至JR新宿站東口｜山手線14號月台 內回 往澀谷・品川｜15號月台 外回 往池袋" },
+    { key: "JS", code: "JS", platform: "往橫濱:同JR新宿站,1・2號月台 湘南新宿線往大船・逗子方向" },
+    { key: "KO", code: "KO", platform: "往高尾山:步行約10分至京王新宿站(JR南側地下)1–3號月台" },
+    { key: "HB", code: "HB", platform: "往河口湖:步行約10分至バスタ新宿(新南口上4樓)｜早班車人多,發車前15分到閘口" },
+    { key: "M", code: "M08", platform: "往淺草:丸之內線新宿站,搭往池袋方向至赤坂見附,同月台對面轉銀座線往淺草,全程約35分" },
+    { key: "NEX", code: "NEX", platform: "往返成田機場:JR新宿站5・6號月台,直達約81分,全車對號座,班次約每30–60分一班" } ] },
+  { id: "takao", name: "高尾山", area: "八王子", station: "高尾山口站", walk: 3, lines: [
+    { key: "KO", code: "KO53", platform: "去程:京王新宿站(JR新宿南側地下)1–3號月台,搭「特急/Mt.TAKAO號 往高尾山口」直達約50分｜部分班次需北野轉車,上車前確認行先" },
+    { key: "JC", code: "JC24", platform: "替代:JR中央線特快至高尾站,轉京王線一站即達｜持JR Pass者適用" } ] },
+  { id: "yokohama", name: "橫濱(港未來・紅磚倉庫・中華街)", area: "橫濱", station: "橫濱站 → 港未來線", walk: 0, lines: [
+    { key: "JS", code: "JS", platform: "去程:JR新宿站1・2號月台 湘南新宿線往大船・逗子方向,至橫濱約30分" },
+    { key: "MM", code: "MM", platform: "橫濱站B3月台轉港未來線,往元町・中華街方向:港未來站(地標塔)→馬車道→日本大通→元町・中華街,約每5分一班" } ] },
+  { id: "shinobazu", name: "上野不忍池", area: "上野", station: "上野站(不忍口)", walk: 5, lines: [
+    { key: "JY", code: "JY05", platform: "2號月台 內回 往東京・品川｜3號月台 外回 往池袋｜從「不忍口」出站往公園方向即達池畔" },
+    { key: "C", code: "C13", platform: "替代:千代田線湯島站1號出口,步行約2分達池南端(夏季賞蓮較近)" } ] },
+];
+
+/* 依「下一站」篩選要顯示的路線;SEGMENTS 可定義多段轉乘的完整指示 */
+const SEGMENTS = {
+  "oishi>oshino": [
+    { key: "RTB", code: "RTB", platform: "第1段:在「河口湖自然生活館」下車處搭反向紅線回河口湖站,約30分(塞車時更久)" },
+    { key: "FL", code: "F", platform: "第2段:河口湖站前乘車處轉搭「ふじっ湖号/河口湖線(往御殿場・山中湖方向)」至忍野八海站,約25分｜每小時僅2–3班,去大石公園前先拍好時刻表抓銜接" } ],
+  "busta>oishi": [
+    { key: "HB", code: "HB", platform: "第1段:バスタ新宿4樓搭高速巴士至河口湖站,約1小時45分｜下車先辦兩件事:劃回程位、拍往忍野的巴士時刻表" },
+    { key: "RTB", code: "RTB", platform: "第2段:河口湖站前1號乘車處搭紅線至終點「河口湖自然生活館」,約30分,每15分一班" } ],
+  "oshino>busta": [
+    { key: "FL", code: "F", platform: "第1段:忍野八海站牌(停車場旁)搭往河口湖站方向巴士,約30分｜末班約18時前後,下車時就先確認回程時刻" },
+    { key: "HB", code: "HB", platform: "第2段:河口湖站前1・2號乘車處搭高速巴士回バスタ新宿,約1小時45分(需已劃位)" } ],
+  "busta>gracery": [
+    { key: "WALK", code: "徒歩", dest: "ホテルグレイスリー新宿", platform: "バスタ新宿下車後從新南口出來,穿過車站往東口/歌舞伎町方向,步行約10–12分回飯店" } ],
+  "takao>gracery": [
+    { key: "KO", code: "KO53", platform: "第1段:高尾山口站搭京王線「特急 往新宿」直達京王新宿站,約50分" },
+    { key: "WALK", code: "徒歩", dest: "ホテルグレイスリー新宿", platform: "第2段:京王新宿站出站,往JR東口/歌舞伎町方向步行約10分,直走歌舞伎町中央通看到哥吉拉頭即達" } ],
+  "shinobazu>gracery": [
+    { key: "JY", code: "JY05", platform: "第1段:上野站3號月台 山手線外回 往池袋方向,至新宿站約25分" },
+    { key: "WALK", code: "徒歩", dest: "ホテルグレイスリー新宿", platform: "第2段:新宿站東口出站,直走歌舞伎町中央通,步行約5分回飯店" } ],
+  "yokohama>gracery": [
+    { key: "MM", code: "MM", platform: "第1段:元町・中華街站搭港未來線(直通東急方向)回橫濱站下車,約8分" },
+    { key: "JS", code: "JS", platform: "第2段:橫濱站9・10號月台 湘南新宿線往新宿・大宮方向,至新宿站約30分" },
+    { key: "WALK", code: "徒歩", dest: "ホテルグレイスリー新宿", platform: "第3段:新宿站東口出站,直走歌舞伎町中央通,步行約5分回飯店" } ],
+  "nrt-t1>gracery": [
+    { key: "NEX", code: "NEX", platform: "第1段:第1航廈B1 JR月台搭N'EX直達新宿,約81分,全車對號座(13:25落地,入境提領約1–1.5小時,可搭15時前後的班次)" },
+    { key: "WALK", code: "徒歩", dest: "ホテルグレイスリー新宿", platform: "第2段:新宿站東口出站,直走歌舞伎町中央通,步行約5分,看到哥吉拉頭即達飯店" } ],
+  "gracery>nrt-t1": [
+    { key: "WALK", code: "徒歩", dest: "JR新宿駅 東口", platform: "第1段:建議07:40前從飯店出發,步行約7分至JR新宿站,往5・6號月台(N'EX乘車處)" },
+    { key: "NEX", code: "NEX", platform: "第2段:搭約08:00前後從新宿發的N'EX直達第1航廈,約81分,09:30前後抵達｜13:25起飛,滿足起飛前3小時報到｜新宿發車班次約每小時1班,前一天務必先劃位並確認實際發車時刻" } ],
+};
+const HINTS = {
+  "gracery>busta": ["HB"], "gracery>sensoji": ["M"], "gracery>takao": ["KO"],
+  "gracery>yokohama": ["JS"], "gracery>nrt-t1": ["NEX"], "gracery>nrt-t23": ["NEX"],
+  "busta>oishi": ["HB"], "busta>kawaguchiko": ["HB"], "busta>gracery": ["HB"],
+  "skytree>shinobazu": ["A"], "sensoji>skytree": ["A"], "nrt-t1>gracery": ["NEX"], "nrt-t23>gracery": ["NEX"],
+};
+/* 班距推算資料(h=平均班距分鐘);fixed=固定班表,需查當日時刻 */
+const SCHED = {
+  JY: { h: 4, first: "04:40", last: "00:50" }, JC: { h: 5, first: "04:40", last: "00:40" },
+  JB: { h: 5, first: "04:40", last: "00:30" }, JE: { h: 8, first: "04:55", last: "00:30" },
+  G: { h: 4, first: "05:00", last: "00:30" }, M: { h: 4, first: "05:00", last: "00:20" },
+  H: { h: 4, first: "05:00", last: "00:25" }, T: { h: 4, first: "05:00", last: "00:25" },
+  C: { h: 4, first: "05:00", last: "00:20" }, Y: { h: 5, first: "05:00", last: "00:20" },
+  Z: { h: 5, first: "05:00", last: "00:20" }, N: { h: 6, first: "05:00", last: "00:15" },
+  F: { h: 5, first: "05:00", last: "00:15" }, A: { h: 5, first: "05:00", last: "00:15" },
+  I: { h: 6, first: "05:00", last: "00:15" }, E: { h: 5, first: "05:00", last: "00:20" },
+  U: { h: 6, first: "05:45", last: "00:30" }, IN: { h: 5, first: "05:00", last: "00:40" },
+  JS: { h: 12, first: "06:00", last: "23:30" }, MM: { h: 5, first: "05:10", last: "00:10" },
+  KO: { h: 20, first: "05:00", last: "23:00" }, RTB: { h: 15, first: "09:00", last: "17:45" },
+  SKY: { fixed: true }, KSA: { fixed: true }, NEX: { fixed: true }, HB: { fixed: true },
+  FE: { fixed: true }, FL: { fixed: true }, RTBY: { fixed: true },
+};
+
+/* ─── 本次旅行 N'EX 實際班次（2026/8/4、2026/8/9） ─── */
+const TRIP_NEX = {
+  "nrt-t1>gracery": {
+    dateLabel: "2026/8/4（週二）",
+    direction: "成田機場第1航廈 → 新宿",
+    note: "班機13:25抵達；需預留入境、提領行李及購票劃位時間。",
+    recommended: "15:44",
+    trains: [
+      { no: "N'EX 32號", depart: "15:14", arrive: "16:41" },
+      { no: "N'EX 34號", depart: "15:44", arrive: "17:12" },
+      { no: "N'EX 36號", depart: "16:19", arrive: "17:43" },
+      { no: "N'EX 38號", depart: "16:44", arrive: "18:13" }
+    ]
+  },
+  "gracery>nrt-t1": {
+    dateLabel: "2026/8/9（週日）",
+    direction: "新宿 → 成田機場第1航廈",
+    note: "班機13:25起飛；建議至少於10:25前抵達機場。",
+    recommended: "07:27",
+    trains: [
+      { no: "N'EX 5號", depart: "07:07", arrive: "08:36" },
+      { no: "N'EX 7號", depart: "07:27", arrive: "09:02" },
+      { no: "N'EX 9號", depart: "08:05", arrive: "09:29" }
+    ]
+  }
+};
+const getTripNex = (spot, next) => spot && next ? TRIP_NEX[`${spot.id}>${next.id}`] || null : null;
+const toMin = (s) => { const [H, M] = s.split(":").map(Number); return H * 60 + M; };
+const fmtMin = (m) => String(Math.floor((m % 1440) / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+/* 依平均班距推算接下來數班；僅供概略參考，不代表實際時刻表 */
+const nextEstimates = (sc, nowStr, count = 3) => {
+  if (!sc?.h || !sc.first || !sc.last) return [];
+  const now = toMin(nowStr);
+  const first = toMin(sc.first);
+  let last = toMin(sc.last);
+  let current = now;
+
+  // 末班時間若小於首班，表示跨午夜，例如 00:30 視為翌日 24:30。
+  if (last < first) last += 1440;
+  if (current < first && current < 180) current += 1440;
+  if (current > last) return [];
+
+  const n = Math.max(0, Math.ceil((current - first) / sc.h));
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const t = first + (n + i) * sc.h;
+    if (t > last) break;
+    out.push(fmtMin(t));
+  }
+  return out;
+};
+const jstNow = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+const jstDate = () => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Tokyo", dateStyle: "full" }).format(new Date());
+/* Google Maps 步行導航連結(起點=目前位置) */
+const gmapWalk = (dest) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=walking`;
+
+/* ─── 天氣:依當天行程地點顯示 ─── */
+const TOKYO_LOC = { lat: 35.694, lon: 139.703, name: "東京(新宿)" };
+const COORDS = {
+  kawaguchiko: { lat: 35.499, lon: 138.769, name: "河口湖" },
+  oishi: { lat: 35.524, lon: 138.751, name: "河口湖" },
+  oshino: { lat: 35.46, lon: 138.844, name: "河口湖・忍野" },
+  takao: { lat: 35.625, lon: 139.244, name: "高尾山" },
+  yokohama: { lat: 35.444, lon: 139.638, name: "橫濱" },
+  disney: { lat: 35.633, lon: 139.881, name: "舞濱" },
+  kichijoji: { lat: 35.703, lon: 139.58, name: "吉祥寺" },
+};
+const dayLocOf = (day) => {
+  for (const s of day?.spots || []) { if (COORDS[s.id]) return COORDS[s.id]; }
+  return TOKYO_LOC;
+};
+/* 7–8月氣候參考(即時預報連不上時的保底,非預報) */
+const CLIMATE = {
+  "東京(新宿)": { min: 24, max: 33, note: "悶熱潮濕,午後易有雷陣雨;白天體感常超過35°,注意補水防中暑,室內冷氣強建議帶薄外套" },
+  "河口湖": { min: 18, max: 29, note: "比市區涼爽,早晚溫差大;夏季富士山常被雲遮,清晨能見度最好;午後山區易起雲、偶陣雨" },
+  "河口湖・忍野": { min: 17, max: 28, note: "高原氣候,早晚偏涼;湧泉水溫終年約13°;午後易起霧或陣雨,建議上午造訪" },
+  "高尾山": { min: 21, max: 31, note: "山上比市區低約3–5°,但濕度高、爬升會流汗;午後雷陣雨機率高,建議早上登山、帶輕便雨具" },
+  "橫濱": { min: 24, max: 32, note: "海風稍緩和體感,港區傍晚舒適;白天日照強,紅磚倉庫一帶遮蔭少,注意防曬" },
+  "舞濱": { min: 24, max: 32, note: "園區遮蔭少、柏油反射熱,體感非常熱;自備水與帽子,善用室內設施避開午後高溫" },
+  "吉祥寺": { min: 23, max: 32, note: "與市區相近;井之頭公園樹蔭多,較適合下午" },
+};
+const wmoEmoji = (c) => c === 0 ? "☀️" : c <= 2 ? "🌤️" : c === 3 ? "☁️" : c <= 48 ? "🌫️" : c <= 57 ? "🌦️" : c <= 67 ? "🌧️" : c <= 77 ? "🌨️" : c <= 82 ? "🌧️" : c <= 86 ? "🌨️" : "⛈️";
+const zhEmoji = (w = "") => w.includes("雷") ? "⛈️" : w.includes("雪") ? "🌨️" : w.includes("雨") ? "🌧️" : w.includes("霧") ? "🌫️" : w.includes("陰") ? "☁️" : w.includes("雲") ? "🌤️" : "☀️";
+const jstIsoHour = () => {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false }).formatToParts(new Date());
+  const g = (t) => p.find(x => x.type === t)?.value;
+  return `${g("year")}-${g("month")}-${g("day")}T${g("hour")}:00`;
+};
+/* 從AI回覆文字中掃出所有完整的JSON物件(容忍夾雜文字與不成對括號) */
+const extractJsonObjects = (text) => {
+  const s = (text || "").replace(/```json|```/g, "");
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== "{") continue;
+    let depth = 0, inStr = false, esc = false, end = -1;
+    for (let j = i; j < s.length; j++) {
+      const c = s[j];
+      if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') { inStr = true; continue; }
+      if (c === "{") depth++;
+      else if (c === "}") { depth--; if (depth === 0) { end = j; break; } }
+    }
+    if (end > 0) { try { out.push(JSON.parse(s.slice(i, end + 1))); i = end; } catch (e) { /* 從下一個{再試 */ } }
+  }
+  return out;
+};
+const relevantLines = (spot, next) => {  if (next) {
+    const seg = SEGMENTS[spot.id + ">" + next.id];
+    if (seg) return seg;
+  }
+  if (!spot.lines?.length) return [];
+  if (next) {
+    const hint = HINTS[spot.id + ">" + next.id];
+    if (hint) { const h = spot.lines.filter(l => hint.includes(l.key)); if (h.length) return h; }
+    const inter = spot.lines.filter(l => (next.lines || []).some(n => n.key === l.key));
+    if (inter.length) return inter;
+  }
+  return spot.lines;
+};
+
+const DAY_COLORS = ["#F62E36", "#FF9500", "#00BB85", "#009BBF", "#8F76D6", "#B6007A", "#F15A22", "#00AC9B"];
+const STORAGE_KEY = "tokyo-planner-v5";
+
+/* 預載行程:8/4–8/9 */
+const byId = Object.fromEntries(SPOTS.map(s => [s.id, s]));
+const mk = (id) => ({ ...byId[id], uid: id + "-" + Math.random().toString(36).slice(2) });
+const buildDefaultDays = () => [
+  { title: "8/4 抵達日", spots: [mk("nrt-t1"), mk("gracery")] },
+  { title: "8/5 河口湖", spots: [mk("gracery"), mk("busta"), mk("oishi"), mk("oshino"), mk("busta"), mk("gracery")] },
+  { title: "8/6 高尾山", spots: [mk("gracery"), mk("takao"), mk("gracery")] },
+  { title: "8/7 淺草・晴空塔", spots: [mk("gracery"), mk("sensoji"), mk("skytree"), mk("shinobazu"), mk("gracery")] },
+  { title: "8/8 橫濱", spots: [mk("gracery"), mk("yokohama"), mk("gracery")] },
+  { title: "8/9 回程", spots: [mk("gracery"), mk("nrt-t1")] },
+];
+
+/* ─── 路線圓形標誌（東京地鐵站名編號樣式） ─── */
+function LineBadge({ lineKey, code, size = 34 }) {
+  const line = LINES[lineKey];
+  if (!line) return null;
+  const [letter, ...numArr] = code.match(/[A-Z]+|\d+/g) || [code, ""];
+  return (
+    <span
+      className="inline-flex flex-col items-center justify-center rounded-full bg-white font-bold leading-none shrink-0"
+      style={{ width: size, height: size, border: `${Math.max(3, size * 0.12)}px solid ${line.color}`, color: "#1a1a1a" }}
+      title={line.name}
+    >
+      <span style={{ fontSize: size * 0.3 }}>{letter}</span>
+      <span style={{ fontSize: size * 0.32 }}>{numArr.join("")}</span>
+    </span>
+  );
+}
+
+function TokyoPlanner() {
+  const [days, setDays] = useState(buildDefaultDays);
+  const [activeDay, setActiveDay] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(null);
+  const [showAllUid, setShowAllUid] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  const [customMode, setCustomMode] = useState(false);
+  const [custom, setCustom] = useState({ name: "", station: "", walk: "", lineKey: "JY", code: "", platform: "" });
+  const [smart, setSmart] = useState({ loading: false, result: null, error: null });
+  const [nowStr, setNowStr] = useState(jstNow());
+  const [live, setLive] = useState({});
+  const [wx, setWx] = useState({});
+  const [wxTab, setWxTab] = useState("24h");
+
+  /* 抓天氣:多來源接力 Open-Meteo → wttr.in(+7Timer) → AI查詢 */
+  const fetchWeather = async (loc) => {
+    setWx(v => ({ ...v, [loc.name]: { loading: true } }));
+    const fails = [];
+    const enEmoji = (t = "") => { t = t.toLowerCase();
+      return t.includes("thunder") ? "⛈️" : /snow|sleet|blizzard|ice/.test(t) ? "🌨️" : /rain|drizzle|shower/.test(t) ? "🌧️" : /fog|mist/.test(t) ? "🌫️" : t.includes("overcast") ? "☁️" : t.includes("cloud") ? "🌤️" : "☀️"; };
+    const t7Emoji = (w = "") => w.includes("ts") ? "⛈️" : w.includes("snow") ? "🌨️" : /rain|shower/.test(w) ? "🌧️" : w === "fog" ? "🌫️" : /mcloudy|cloudy/.test(w) ? "☁️" : w === "pcloudy" ? "🌤️" : "☀️";
+    const wd = ["日", "一", "二", "三", "四", "五", "六"];
+
+    /* 來源1:Open-Meteo(最完整) */
+    try {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=7`);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      const nowIso = jstIsoHour();
+      let idx = d.hourly.time.findIndex(t => t >= nowIso); if (idx < 0) idx = 0;
+      const hourly = [];
+      for (let i = idx; i < Math.min(idx + 24, d.hourly.time.length); i++) {
+        hourly.push({ t: d.hourly.time[i].slice(11, 16), temp: Math.round(d.hourly.temperature_2m[i]), pp: d.hourly.precipitation_probability[i], e: wmoEmoji(d.hourly.weather_code[i]) });
+      }
+      const daily = d.daily.time.map((t, i) => ({
+        d: `${+t.slice(5, 7)}/${+t.slice(8, 10)}(${wd[new Date(t + "T00:00:00+09:00").getDay()]})`,
+        e: wmoEmoji(d.daily.weather_code[i]), min: Math.round(d.daily.temperature_2m_min[i]),
+        max: Math.round(d.daily.temperature_2m_max[i]), pp: d.daily.precipitation_probability_max[i],
+      }));
+      setWx(v => ({ ...v, [loc.name]: { hourly, daily, src: "Open-Meteo" } }));
+      return;
+    } catch (e) { fails.push("Open-Meteo不可用"); }
+
+    /* 來源2:wttr.in(24小時+3天) 搭配 7Timer(補足7天) */
+    try {
+      const r = await fetch(`https://wttr.in/${loc.lat},${loc.lon}?format=j1`);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      const nowIso = jstIsoHour();
+      const hourly = [];
+      for (const day of j.weather || []) {
+        for (const h of day.hourly || []) {
+          const hh = String(Math.floor((+h.time) / 100)).padStart(2, "0");
+          const iso = `${day.date}T${hh}:00`;
+          if (iso >= nowIso && hourly.length < 8) {
+            hourly.push({ t: hh + ":00", temp: +h.tempC, pp: +h.chanceofrain, e: enEmoji(h.weatherDesc?.[0]?.value) });
+          }
+        }
+      }
+      let daily = (j.weather || []).map(day => ({
+        d: `${+day.date.slice(5, 7)}/${+day.date.slice(8, 10)}(${wd[new Date(day.date + "T00:00:00+09:00").getDay()]})`,
+        e: enEmoji(day.hourly?.[4]?.weatherDesc?.[0]?.value),
+        min: +day.mintempC, max: +day.maxtempC,
+        pp: Math.max(...(day.hourly || []).map(h => +h.chanceofrain || 0)),
+      }));
+      let src = "wttr.in";
+      /* 補足7天 */
+      try {
+        const r7 = await fetch(`https://www.7timer.info/bin/api.pl?lon=${loc.lon}&lat=${loc.lat}&product=civillight&output=json`);
+        if (r7.ok) {
+          const d7 = await r7.json();
+          const known = new Set(daily.map(x => x.d));
+          const extra = (d7.dataseries || []).map(x => {
+            const ds = String(x.date);
+            const dstr = `${ds.slice(0, 4)}-${ds.slice(4, 6)}-${ds.slice(6, 8)}`;
+            return { d: `${+ds.slice(4, 6)}/${+ds.slice(6, 8)}(${wd[new Date(dstr + "T00:00:00+09:00").getDay()]})`,
+              e: t7Emoji(x.weather), min: x.temp2m?.min, max: x.temp2m?.max, pp: null };
+          }).filter(x => !known.has(x.d));
+          if (extra.length) { daily = [...daily, ...extra].slice(0, 7); src = "wttr.in+7Timer"; }
+        }
+      } catch (e7) { /* 3天也夠用 */ }
+      if (!hourly.length && !daily.length) throw new Error("空資料");
+      setWx(v => ({ ...v, [loc.name]: { hourly, daily, src } }));
+      return;
+    } catch (e) { fails.push("wttr.in不可用"); }
+
+    /* 保底:氣候參考(非即時) */
+    const cl = CLIMATE[loc.name];
+    if (cl) {
+      setWx(v => ({ ...v, [loc.name]: { climate: cl, fails, src: "氣候參考" } }));
+    } else {
+      setWx(v => ({ ...v, [loc.name]: { error: "天氣載入失敗:" + fails.join("、") } }));
+    }
+  };
+
+  /* 切換天數時載入該地點天氣 */
+  useEffect(() => {
+    if (!loaded) return;
+    const loc = dayLocOf(days[activeDay]);
+    if (!wx[loc.name]) fetchWeather(loc);
+  }, [activeDay, loaded]); // eslint-disable-line
+
+  /* 每30秒更新日本時間 */
+  useEffect(() => {
+    const t = setInterval(() => setNowStr(jstNow()), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  /* 讀取已儲存的行程(此瀏覽器的localStorage) */
+  useEffect(() => {
+    try {
+      const r = localStorage.getItem(STORAGE_KEY);
+      if (r) { const parsed = JSON.parse(r); if (parsed.days?.length) setDays(parsed.days); }
+    } catch (e) {}
+    setLoaded(true);
+  }, []);
+
+  /* 自動儲存 */
+  useEffect(() => {
+    if (!loaded) return;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ days })); } catch (e) {}
+  }, [days, loaded]);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return SPOTS;
+    return SPOTS.filter(s => (s.name + s.area + s.station).toLowerCase().includes(q));
+  }, [query]);
+
+  const update = (fn) => setDays(d => { const c = JSON.parse(JSON.stringify(d)); fn(c); return c; });
+
+  const addSpot = (spot) => {
+    update(d => d[activeDay].spots.push({ ...spot, uid: Date.now() + Math.random() }));
+    setAdding(false); setQuery(""); setSmart({ loading: false, result: null, error: null });
+  };
+  const addCustom = () => {
+    if (!custom.name.trim()) return;
+    addSpot({
+      id: "custom", name: custom.name, area: "自訂", station: custom.station || "（未填車站）",
+      walk: Number(custom.walk) || 0,
+      lines: custom.code || custom.platform ? [{ key: custom.lineKey, code: custom.code || custom.lineKey, platform: custom.platform || "—" }] : [],
+    });
+    setCustom({ name: "", station: "", walk: "", lineKey: "JY", code: "", platform: "" });
+    setCustomMode(false);
+  };
+  const move = (i, dir) => update(d => {
+    const arr = d[activeDay].spots, j = i + dir;
+    if (j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  });
+  const remove = (i) => update(d => d[activeDay].spots.splice(i, 1));
+  const addDay = () => { setDays(d => [...d, { title: `Day ${d.length + 1}`, spots: [] }]); setActiveDay(days.length); };
+  const removeDay = (i) => {
+    if (days.length === 1) return;
+    setDays(d => d.filter((_, k) => k !== i).map((day, k) => ({ ...day, title: day.title.startsWith("Day") ? `Day ${k + 1}` : day.title })));
+    setActiveDay(a => Math.max(0, Math.min(a, days.length - 2)));
+  };
+
+  const dayColor = DAY_COLORS[activeDay % DAY_COLORS.length];
+  const spots = days[activeDay]?.spots || [];
+  const wloc = dayLocOf(days[activeDay]);
+  const w = wx[wloc.name];
+
+  return (
+    <div className="min-h-screen bg-gray-100 text-gray-900" style={{ fontFamily: "'Zen Kaku Gothic New','Noto Sans TC',system-ui,sans-serif" }}>
+      <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+      {/* 頁首：路線色帶 */}
+      <div className="flex h-2">{Object.values(LINES).slice(0, 12).map((l, i) => <div key={i} className="flex-1" style={{ background: l.color }} />)}</div>
+      <header className="bg-white border-b border-gray-300 px-4 py-4">
+        <div className="max-w-2xl mx-auto flex items-baseline justify-between">
+          <div>
+            <h1 className="text-2xl font-black tracking-tight">東京行程規劃 <span className="text-sm font-medium text-gray-500">TOKYO TRANSIT PLANNER</span></h1>
+            <p className="text-xs text-gray-500 mt-1">以最近車站規劃每日路線・班距與首末班為平日參考值，實際時刻請以站內看板或乘換案內為準</p>
+          </div>
+          <div className="text-right shrink-0 ml-2">
+            <div className="text-xs text-gray-500">日本時間</div>
+            <div className="font-black text-lg tabular-nums">{nowStr}</div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-2xl mx-auto px-4 pb-24">
+        {/* 天數頁籤 */}
+        <div className="flex gap-2 overflow-x-auto py-4 -mx-1 px-1">
+          {days.map((d, i) => (
+            <button key={i} onClick={() => setActiveDay(i)}
+              className={`shrink-0 px-4 py-2 rounded-full text-sm font-bold border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 ${i === activeDay ? "text-white" : "bg-white text-gray-700 border-gray-300"}`}
+              style={i === activeDay ? { background: DAY_COLORS[i % DAY_COLORS.length], borderColor: DAY_COLORS[i % DAY_COLORS.length] } : {}}>
+              {d.title}
+            </button>
+          ))}
+          <button onClick={addDay} className="shrink-0 px-4 py-2 rounded-full text-sm font-bold bg-white border-2 border-dashed border-gray-400 text-gray-600 hover:border-gray-600">＋ 新增天數</button>
+        </div>
+
+        {/* 天氣預報:跟著當天行程地點 */}
+        <div className="bg-white rounded-xl border border-gray-300 p-3 mb-4">
+          <div className="flex items-center justify-between mb-2">
+            <div className="font-bold text-sm">📍 {wloc.name} 天氣預報</div>
+            <div className="flex gap-1">
+              <button onClick={() => setWxTab("24h")}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold border ${wxTab === "24h" ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-600 border-gray-300"}`}>24小時</button>
+              <button onClick={() => setWxTab("week")}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold border ${wxTab === "week" ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-600 border-gray-300"}`}>一週</button>
+            </div>
+          </div>
+          {(!w || w.loading) && <div className="text-xs text-gray-500 py-3">☁️ 天氣載入中…</div>}
+          {w?.climate && (
+            <div className="text-xs">
+              <div className="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-amber-800 mb-2">
+                ⚠️ 即時預報連線不到(此環境限制),以下為 <b>7–8月氣候參考</b>,非當日預報
+                <button onClick={() => fetchWeather(wloc)} className="ml-2 underline text-blue-700">再試即時</button>
+              </div>
+              <div className="flex items-center gap-3 py-1">
+                <span className="text-2xl">🌡️</span>
+                <span className="tabular-nums text-base"><span className="text-blue-700">{w.climate.min}°</span> ~ <span className="text-red-600 font-bold">{w.climate.max}°</span></span>
+              </div>
+              <p className="text-gray-700 leading-relaxed mt-1">{w.climate.note}</p>
+            </div>
+          )}
+          {w?.error && (
+            <div className="text-xs py-2">
+              <span className="text-red-600">{w.error}</span>
+              <button onClick={() => fetchWeather(wloc)} className="ml-2 underline text-blue-700">重試</button>
+              <a href={`https://www.google.com/search?q=${encodeURIComponent(wloc.name + " 天氣預報")}`} target="_blank" rel="noopener noreferrer"
+                className="mt-2 block w-full rounded-lg border border-blue-600 text-blue-700 text-center py-1.5 font-bold hover:bg-blue-50">
+                🌤️ 改在瀏覽器查看「{wloc.name}」天氣
+              </a>
+            </div>
+          )}
+          {w?.hourly && wxTab === "24h" && (
+            <div className="flex gap-1 overflow-x-auto pb-1 -mx-1 px-1">
+              {w.hourly.map((h, k) => (
+                <div key={k} className="shrink-0 w-14 text-center rounded-lg bg-gray-50 border border-gray-200 py-1.5">
+                  <div className="text-[10px] text-gray-500">{h.t}</div>
+                  <div className="text-lg leading-tight">{h.e}</div>
+                  <div className="text-xs font-bold">{h.temp}°</div>
+                  <div className="text-[10px] text-blue-600">💧{h.pp ?? 0}%</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {w?.daily && wxTab === "week" && (
+            <div className="divide-y divide-gray-100">
+              {w.daily.map((d2, k) => (
+                <div key={k} className="flex items-center justify-between py-1.5 text-xs">
+                  <div className="w-16 font-bold">{d2.d}</div>
+                  <div className="text-lg">{d2.e}</div>
+                  <div className="text-blue-600 w-12 text-center">{d2.pp != null ? `💧${d2.pp}%` : "—"}</div>
+                  <div className="w-24 text-right tabular-nums"><span className="text-blue-700">{d2.min}°</span> ~ <span className="text-red-600 font-bold">{d2.max}°</span></div>
+                </div>
+              ))}
+            </div>
+          )}
+          {w?.src && <div className="text-[10px] text-gray-400 mt-1 text-right">資料來源:{w.src}・當地時間</div>}
+        </div>
+
+        {/* 當日行程 */}
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-black text-lg" style={{ color: dayColor }}>{days[activeDay].title}・共 {spots.length} 個景點</h2>
+          {days.length > 1 && <button onClick={() => removeDay(activeDay)} className="text-xs text-gray-500 underline">刪除這一天</button>}
+        </div>
+
+        {spots.length === 0 && (
+          <div className="bg-white rounded-xl border border-gray-300 p-8 text-center text-gray-500 text-sm">
+            這一天還沒有行程，按下方「＋ 加入景點」開始規劃。
+          </div>
+        )}
+
+        <ol className="relative">
+          {spots.map((s, i) => {
+            const nextSpot = spots[i + 1];
+            const rel = relevantLines(s, nextSpot);
+            const shown = showAllUid === s.uid ? s.lines : rel;
+            const tripNex = getTripNex(s, nextSpot);
+            return (
+            <li key={s.uid} className="relative pl-12 pb-4">
+              {/* 路線連接線＋站點編號（車站編號樣式） */}
+              {i < spots.length - 1 && <div className="absolute left-[17px] top-9 bottom-0 w-1.5" style={{ background: dayColor }} />}
+              <span className="absolute left-0 top-1 inline-flex items-center justify-center rounded-full bg-white font-black"
+                style={{ width: 38, height: 38, border: `4px solid ${dayColor}`, fontSize: 15 }}>{i + 1}</span>
+
+              <div className="bg-white rounded-xl border border-gray-300 overflow-hidden">
+                <div className="p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-base leading-snug">{s.name}</div>
+                      <div className="text-xs text-gray-500 mt-0.5">{s.area}</div>
+                    </div>
+                    <div className="flex gap-1 shrink-0">
+                      <button aria-label="上移" onClick={() => move(i, -1)} className="w-7 h-7 rounded bg-gray-100 hover:bg-gray-200 text-sm">↑</button>
+                      <button aria-label="下移" onClick={() => move(i, 1)} className="w-7 h-7 rounded bg-gray-100 hover:bg-gray-200 text-sm">↓</button>
+                      <button aria-label="刪除" onClick={() => remove(i)} className="w-7 h-7 rounded bg-gray-100 hover:bg-red-100 text-sm">✕</button>
+                    </div>
+                  </div>
+
+                  {/* 最近車站列 */}
+                  <button onClick={() => { setExpanded(expanded === s.uid ? null : s.uid); setShowAllUid(null); }}
+                    className="mt-3 w-full flex items-center gap-2 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-left hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-400">
+                    <div className="flex -space-x-1">{rel.map((l, k) => <LineBadge key={k} lineKey={l.key} code={l.code} size={30} />)}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-bold text-sm truncate">{s.station}</div>
+                      <div className="text-xs text-gray-500">步行約 {s.walk} 分鐘{spots[i + 1] ? `・往下一站:${spots[i + 1].name}` : ""}</div>
+                    </div>
+                    <span className="text-gray-400 text-xs">{expanded === s.uid ? "收合 ▲" : "月台・時刻 ▼"}</span>
+                  </button>
+                </div>
+
+                {/* 月台與時刻資訊 */}
+                {expanded === s.uid && (
+                  <div className="border-t border-gray-200 bg-gray-50 px-3 py-3 space-y-3">
+                    {s.id === "takao" && (
+                      <div className="rounded-xl border border-green-200 bg-green-50 p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-black text-green-800">🥾 輕鬆登頂推薦路線</div>
+                            <div className="mt-1 text-xs text-green-700">纜車上山 → 1號路 → 女坂 → 藥王院 → 高尾山山頂</div>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-green-700 px-2 py-1 text-[10px] font-bold text-white">親子友善</span>
+                        </div>
+
+                        <div className="mt-3 rounded-lg bg-white p-3">
+                          {[
+                            ["🚉", "高尾山口站", "步行約5分鐘至纜車清瀧站"],
+                            ["🚠", "清瀧站", "搭纜車約6分鐘，避開山腳最陡爬升"],
+                            ["🌄", "高尾山站・霞台", "由此開始走1號路"],
+                            ["🌳", "章魚杉", "沿主要步道前進"],
+                            ["⛩️", "淨心門", "分岔處建議走坡度較緩的女坂"],
+                            ["⛩️", "藥王院", "可停留參拜與休息"],
+                            ["⛰️", "高尾山山頂", "觀景、午餐與休息"]
+                          ].map((item, index, arr) => (
+                            <div key={index} className="relative flex gap-3 pb-4 last:pb-0">
+                              {index < arr.length - 1 && (
+                                <div className="absolute left-[15px] top-8 bottom-0 w-0.5 bg-green-300" />
+                              )}
+                              <div className="z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-green-500 bg-white">{item[0]}</div>
+                              <div>
+                                <div className="text-sm font-bold text-gray-900">{item[1]}</div>
+                                <div className="text-xs text-gray-500">{item[2]}</div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                          <div className="rounded-lg border border-green-200 bg-white p-2">
+                            <div className="font-bold text-green-800">上山建議</div>
+                            <div className="mt-1 text-gray-600">優先搭纜車，較省體力，也較適合親子同行。</div>
+                          </div>
+                          <div className="rounded-lg border border-green-200 bg-white p-2">
+                            <div className="font-bold text-green-800">下山建議</div>
+                            <div className="mt-1 text-gray-600">累了搭纜車；天氣穩定且不怕高時，可改搭吊椅。</div>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                          <div className="font-bold">建議安排</div>
+                          <div className="mt-1">09:15纜車上山 → 約10:15抵達藥王院 → 約10:45抵達山頂 → 11:30開始下山 → 12:30左右搭纜車或吊椅返回山腳。</div>
+                        </div>
+
+                        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                          建議預留約3～4小時。下雨、強風或孩子較疲累時，回程優先選纜車；吊椅較早結束營運，現場請先確認末班時間。
+                        </div>
+                      </div>
+                    )}
+
+                    {shown.length === 0 && <p className="text-xs text-gray-500">此景點尚未設定路線資訊。</p>}
+                    {shown.map((l, k) => {
+                      const line = LINES[l.key];
+                      const sc = SCHED[l.key];
+                      const liveId = s.uid + "-" + k;
+                      const st = live[liveId];
+                      const est = sc?.h ? nextEstimates(sc, nowStr) : null;
+                      return (
+                        <div key={k} className="flex gap-3">
+                          <LineBadge lineKey={l.key} code={l.code} size={36} />
+                          <div className="text-xs leading-relaxed flex-1">
+                            <div className="font-bold text-sm" style={{ color: line.color === "#FFD400" || line.color === "#B5B5AC" ? "#6b7280" : line.color }}>{line.name}</div>
+                            <div className="text-gray-800 mt-0.5">🚉 {l.platform}</div>
+                            {est && (
+                              <div className="mt-1 font-bold text-gray-900">
+                                🚆 下一班約 {est.length ? est.join("・") : `已近收班,首班 ${sc.first}`}
+                                <span className="font-normal text-gray-400"> (依班距推算)</span>
+                              </div>
+                            )}
+                            {l.key === "NEX" && tripNex ? (
+                              <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2">
+                                <div className="font-bold text-red-700">🚆 {tripNex.dateLabel}・{tripNex.direction}</div>
+                                <div className="mt-1 text-[11px] text-gray-600">{tripNex.note}</div>
+                                <div className="mt-2 space-y-1">
+                                  {tripNex.trains.map((train, ti) => {
+                                    const recommended = train.depart === tripNex.recommended;
+                                    return (
+                                      <div key={ti} className={`flex items-center justify-between rounded px-2 py-1 ${recommended ? "bg-red-600 text-white" : "bg-white border border-red-100 text-gray-800"}`}>
+                                        <span className="font-bold">{train.no}{recommended ? "・建議" : ""}</span>
+                                        <span className="tabular-nums">{train.depart} 發 → {train.arrive} 抵</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                                <div className="mt-2 text-[10px] text-gray-500">8月正式時刻與臨時異動仍以 JR 東日本及當日站內看板為準。</div>
+                              </div>
+                            ) : sc?.fixed ? (
+                              <a href={`https://www.google.com/search?q=${encodeURIComponent(line.name + " " + s.station + " 時刻表")}`}
+                                target="_blank" rel="noopener noreferrer"
+                                className="mt-1 inline-block rounded border border-blue-600 text-blue-700 px-2 py-1 text-xs font-bold hover:bg-blue-50">
+                                🔎 查今日時刻表(固定班表・開新分頁)
+                              </a>
+                            ) : null}
+                            <div className="text-gray-600 mt-0.5">🕐 {line.freq}</div>
+                            <div className="text-gray-600">🌙 {line.hours}</div>
+                            {l.key === "WALK" && (
+                              <a href={gmapWalk(l.dest || spots[i + 1]?.name || s.name)} target="_blank" rel="noopener noreferrer"
+                                className="mt-1.5 inline-block rounded-lg bg-blue-600 text-white px-3 py-1.5 text-xs font-bold hover:bg-blue-700">
+                                🗺️ 開啟 Google Maps 步行導航 → {l.dest || spots[i + 1]?.name}
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <div className="flex gap-2">
+                      {spots[i + 1] && (
+                        <a href={gmapWalk(s.station.split("/")[0].split("(")[0].trim())} target="_blank" rel="noopener noreferrer"
+                          className="flex-1 rounded-lg bg-blue-600 text-white text-center py-1.5 text-xs font-bold hover:bg-blue-700">
+                          🗺️ 出發:導航到「{s.station.split("/")[0].split("(")[0].trim()}」
+                        </a>
+                      )}
+                      <a href={gmapWalk(s.name + (s.area && s.id !== "custom" ? " " + s.area : ""))} target="_blank" rel="noopener noreferrer"
+                        className="flex-1 rounded-lg border border-blue-600 text-blue-700 text-center py-1.5 text-xs font-bold hover:bg-blue-50">
+                        🗺️ 抵達:導航到「{s.name.split("(")[0]}」
+                      </a>
+                    </div>
+                    {rel.length < s.lines.length && (
+                      <button onClick={() => setShowAllUid(showAllUid === s.uid ? null : s.uid)}
+                        className="w-full rounded-lg border border-gray-300 bg-white py-1.5 text-xs text-gray-600 hover:bg-gray-100">
+                        {showAllUid === s.uid ? "只顯示前往下一站的路線 ▲" : `顯示此站全部 ${s.lines.length} 條路線 ▼`}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </li>
+          );})}
+        </ol>
+
+        {/* 加入景點 */}
+        {!adding ? (
+          <button onClick={() => setAdding(true)}
+            className="mt-2 w-full rounded-xl border-2 border-dashed border-gray-400 bg-white py-3 font-bold text-gray-700 hover:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-400">
+            ＋ 加入景點
+          </button>
+        ) : (
+          <div className="mt-2 bg-white rounded-xl border border-gray-300 p-3">
+            <div className="flex items-center justify-between mb-2">
+              <div className="font-bold">加入景點到 {days[activeDay].title}</div>
+              <button onClick={() => { setAdding(false); setCustomMode(false); }} className="text-sm text-gray-500 underline">關閉</button>
+            </div>
+
+            {!customMode ? (
+              <>
+                <input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="搜尋景點、區域或車站…"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500" />
+                <div className="mt-2 max-h-72 overflow-y-auto divide-y divide-gray-100">
+                  {results.map(s => (
+                    <button key={s.id} onClick={() => addSpot(s)} className="w-full flex items-center gap-2 py-2 px-1 text-left hover:bg-gray-50 rounded">
+                      <div className="flex -space-x-1 shrink-0">{s.lines.slice(0, 3).map((l, k) => <LineBadge key={k} lineKey={l.key} code={l.code} size={26} />)}</div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold truncate">{s.name}</div>
+                        <div className="text-xs text-gray-500 truncate">{s.station}・步行 {s.walk} 分</div>
+                      </div>
+                    </button>
+                  ))}
+                  {results.length === 0 && <p className="text-sm text-gray-500 py-3">資料庫找不到「{query}」,可用下方「手動自訂景點」加入。</p>}
+                </div>
+
+                <button onClick={() => setCustomMode(true)} className="mt-2 w-full rounded-lg bg-gray-900 text-white py-2 text-sm font-bold">✎ 手動自訂景點</button>
+              </>
+            ) : (
+              <div className="space-y-2 text-sm">
+                <input value={custom.name} onChange={e => setCustom({ ...custom, name: e.target.value })} placeholder="景點名稱（必填）" className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                <div className="flex gap-2">
+                  <input value={custom.station} onChange={e => setCustom({ ...custom, station: e.target.value })} placeholder="最近車站" className="flex-1 rounded-lg border border-gray-300 px-3 py-2" />
+                  <input value={custom.walk} onChange={e => setCustom({ ...custom, walk: e.target.value })} placeholder="步行分" inputMode="numeric" className="w-20 rounded-lg border border-gray-300 px-3 py-2" />
+                </div>
+                <div className="flex gap-2">
+                  <select value={custom.lineKey} onChange={e => setCustom({ ...custom, lineKey: e.target.value })} className="flex-1 rounded-lg border border-gray-300 px-2 py-2 bg-white">
+                    {Object.entries(LINES).map(([k, l]) => <option key={k} value={k}>{l.name}</option>)}
+                  </select>
+                  <input value={custom.code} onChange={e => setCustom({ ...custom, code: e.target.value })} placeholder="站碼 如 G19" className="w-28 rounded-lg border border-gray-300 px-3 py-2" />
+                </div>
+                <input value={custom.platform} onChange={e => setCustom({ ...custom, platform: e.target.value })} placeholder="月台備註 如：1號月台 往澀谷" className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                <div className="flex gap-2">
+                  <button onClick={addCustom} className="flex-1 rounded-lg bg-gray-900 text-white py-2 font-bold">加入行程</button>
+                  <button onClick={() => setCustomMode(false)} className="rounded-lg border border-gray-300 px-4">返回搜尋</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<TokyoPlanner />);
+</script>
+</body>
+</html>
