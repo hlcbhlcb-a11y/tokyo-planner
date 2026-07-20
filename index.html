@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ffffff" />
-<title>東京行程規劃 Tokyo Transit Planner</title>
+<title>Tokyo Travel Assistant｜東京旅遊助手</title>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
@@ -153,6 +153,12 @@ const SPOTS = [
   { id: "shinobazu", name: "上野不忍池", area: "上野", station: "上野站(不忍口)", walk: 5, lines: [
     { key: "JY", code: "JY05", platform: "2號月台 內回 往東京・品川｜3號月台 外回 往池袋｜從「不忍口」出站往公園方向即達池畔" },
     { key: "C", code: "C13", platform: "替代:千代田線湯島站1號出口,步行約2分達池南端(夏季賞蓮較近)" } ] },
+  { id: "azabudai", name: "麻布台之丘", area: "麻布台", station: "神谷町站（5號出口直結）", walk: 1, lines: [
+    { key: "H", code: "H05", platform: "日比谷線神谷町站5號出口直結麻布台之丘｜從築地站可搭日比谷線往中目黑方向直達" },
+    { key: "N", code: "N05", platform: "南北線六本木一丁目站4號出口直結｜可作為替代進出路線" } ] },
+  { id: "tocho", name: "東京都廳 TOKYO Night & Light", area: "西新宿", station: "都廳前站", walk: 2, lines: [
+    { key: "E", code: "E28", platform: "都營大江戶線都廳前站A4出口｜前往都民廣場觀看東京都廳投影燈光秀" },
+    { key: "WALK", code: "徒歩", platform: "從格拉斯麗新宿飯店步行約18～22分鐘；回程可步行返回歌舞伎町" } ] },
 ];
 
 /* 依「下一站」篩選要顯示的路線;SEGMENTS 可定義多段轉乘的完整指示 */
@@ -184,12 +190,26 @@ const SEGMENTS = {
   "gracery>nrt-t1": [
     { key: "WALK", code: "徒歩", dest: "JR新宿駅 東口", platform: "第1段:建議07:40前從飯店出發,步行約7分至JR新宿站,往5・6號月台(N'EX乘車處)" },
     { key: "NEX", code: "NEX", platform: "第2段:搭約08:00前後從新宿發的N'EX直達第1航廈,約81分,09:30前後抵達｜13:25起飛,滿足起飛前3小時報到｜新宿發車班次約每小時1班,前一天務必先劃位並確認實際發車時刻" } ],
+  "gracery>tsukiji": [
+    { key: "M", code: "M08", platform: "第1段:新宿站搭丸之內線往池袋方向至銀座站" },
+    { key: "H", code: "H11", platform: "第2段:銀座站轉日比谷線往北千住方向一站至築地站，步行至場外市場" } ],
+  "tsukiji>azabudai": [
+    { key: "H", code: "H11", platform: "築地站搭日比谷線往中目黑方向，至神谷町站下車；5號出口直結麻布台之丘" } ],
+  "azabudai>gracery": [
+    { key: "H", code: "H05", platform: "第1段:神谷町站搭日比谷線往北千住方向至霞關站" },
+    { key: "M", code: "M15", platform: "第2段:霞關站轉丸之內線往荻窪方向至新宿站，再步行回飯店" } ],
+  "gracery>tocho": [
+    { key: "E", code: "E28", platform: "可步行約18～22分鐘，或從新宿西口搭大江戶線一站至都廳前站A4出口" } ],
+  "tocho>gracery": [
+    { key: "WALK", code: "徒歩", dest: "ホテルグレイスリー新宿", platform: "燈光秀結束後沿西新宿往歌舞伎町方向步行約18～22分鐘返回飯店" } ],
 };
 const HINTS = {
   "gracery>busta": ["HB"], "gracery>sensoji": ["M"], "gracery>takao": ["KO"],
   "gracery>yokohama": ["JS"], "gracery>nrt-t1": ["NEX"], "gracery>nrt-t23": ["NEX"],
   "busta>oishi": ["HB"], "busta>kawaguchiko": ["HB"], "busta>gracery": ["HB"],
   "skytree>shinobazu": ["A"], "sensoji>skytree": ["A"], "nrt-t1>gracery": ["NEX"], "nrt-t23>gracery": ["NEX"],
+  "gracery>tsukiji": ["M"], "tsukiji>azabudai": ["H"], "azabudai>gracery": ["H"],
+  "gracery>tocho": ["E"], "tocho>gracery": ["WALK"],
 };
 /* 班距推算資料(h=平均班距分鐘);fixed=固定班表,需查當日時刻 */
 const SCHED = {
@@ -328,8 +348,213 @@ const relevantLines = (spot, next) => {  if (next) {
   return spot.lines;
 };
 
+const FOOD_RECS = {
+  oishi: {
+    title: "大石公園周邊推薦",
+    note: "大石公園周邊店家較分散，熱門店可能排隊或臨時休息；點按卡片可直接開啟 Google Maps。",
+    items: [
+      { category: "午餐", icon: "🍽️", name: "ほうとう不動 河口湖北本店", desc: "河口湖代表性的餺飥麵，適合想吃山梨鄉土料理。", query: "ほうとう不動 河口湖北本店" },
+      { category: "咖啡", icon: "☕", name: "Troisieme Marche Cafe", desc: "人氣咖啡與甜點店，適合安排午後休息。", query: "Troisieme Marche Cafe Kawaguchiko" },
+      { category: "麵包", icon: "🥐", name: "Lake Bake Cafe", desc: "大石地區人氣麵包店，可買麵包與咖啡。", query: "Lake Bake Cafe Kawaguchiko" },
+      { category: "點心", icon: "🍦", name: "河口湖自然生活館 2F Cafe", desc: "就在大石公園旁，適合簡單喝咖啡、吃冰品並看湖景。", query: "河口湖自然生活館 2F Cafe" }
+    ]
+  },
+  oshino: {
+    title: "忍野八海周邊推薦",
+    note: "忍野八海適合安排蕎麥麵、草餅與簡單小吃；觀光區店家營業時間可能較早結束。",
+    items: [
+      { category: "午餐", icon: "🍜", name: "池本茶屋", desc: "忍野八海周邊的蕎麥麵與日式餐點。", query: "池本茶屋 忍野八海" },
+      { category: "午餐", icon: "🍱", name: "食事処 三海", desc: "可搜尋在地日式定食與料理。", query: "食事処 三海 忍野" },
+      { category: "點心", icon: "🍡", name: "忍野八海 草餅", desc: "適合邊走邊吃的在地點心，可直接查看附近店家。", query: "忍野八海 草餅" },
+      { category: "咖啡", icon: "☕", name: "忍野八海 咖啡店", desc: "顯示目前景區附近咖啡店，方便依位置與營業狀況選擇。", query: "忍野八海 咖啡" }
+    ]
+  },
+  kawaguchiko: {
+    title: "河口湖站周邊推薦",
+    note: "如果巴士轉乘有空檔，可在河口湖站附近用餐或外帶。",
+    items: [
+      { category: "午餐", icon: "🍽️", name: "河口湖站 餺飥麵", desc: "搜尋車站附近餺飥麵，方便依排隊情況選店。", query: "河口湖站 ほうとう" },
+      { category: "咖啡", icon: "☕", name: "CAFETINO MT.FUJI", desc: "咖啡與甜點選項，適合行程空檔。", query: "CAFETINO MT.FUJI" },
+      { category: "甜點", icon: "🍰", name: "河口湖站 甜點咖啡", desc: "直接顯示車站附近仍在營業的甜點與咖啡選項。", query: "河口湖站 甜點 咖啡" }
+    ]
+  },
+  takao: {
+    title: "高尾山周邊推薦",
+    note: "可依登山前、山上休息或下山後選擇；熱門店假日可能排隊，請先看 Google Maps 當日營業資訊。",
+    items: [
+      { category: "午餐", icon: "🍜", name: "高橋家", desc: "高尾山口附近老字號蕎麥麵，山藥泥蕎麥麵是常見選擇。", query: "高橋家 高尾山" },
+      { category: "午餐", icon: "🥢", name: "橋詰亭", desc: "高尾山口周邊蕎麥麵與天婦羅，可作為熱門店排隊時的替代。", query: "橋詰亭 高尾山" },
+      { category: "咖啡", icon: "☕", name: "TAKAO COFFEE", desc: "適合下山後喝咖啡、吃甜點與休息。", query: "TAKAO COFFEE 高尾山" },
+      { category: "點心", icon: "👺", name: "天狗燒・高尾山スミカ", desc: "位於山上纜車高尾山站附近，適合途中補給。", query: "高尾山スミカ 天狗焼" },
+      { category: "咖啡", icon: "🌿", name: "TAKAO 599 CAFE", desc: "位於 TAKAO 599 MUSEUM，適合下山後短暫休息。", query: "TAKAO 599 CAFE" },
+      { category: "晚餐", icon: "🏡", name: "うかい鳥山", desc: "庭園與古民家風格的日式料理，距高尾山口有一段車程，適合預約制晚餐。", query: "うかい鳥山" }
+    ]
+  }
+};
+
+const gmapSearch = (query) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+
+function FoodAssistant({ spotId }) {
+  const group = FOOD_RECS[spotId];
+  if (!group) return null;
+  return (
+    <div className="rounded-xl border border-orange-200 bg-orange-50 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div className="font-black text-orange-800">🍽️ 景點美食助手</div>
+          <div className="mt-0.5 text-xs font-bold text-orange-700">{group.title}</div>
+        </div>
+        <span className="rounded-full bg-orange-600 px-2 py-1 text-[10px] font-bold text-white">點選開啟 Maps</span>
+      </div>
+      <p className="mt-2 text-[11px] leading-relaxed text-orange-900">{group.note}</p>
+      <div className="mt-3 grid gap-2">
+        {group.items.map((item, index) => (
+          <a key={index} href={gmapSearch(item.query)} target="_blank" rel="noopener noreferrer"
+            className="block rounded-lg border border-orange-200 bg-white p-3 shadow-sm transition hover:border-orange-400 hover:bg-orange-50">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-100 text-lg">{item.icon}</div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold text-sm text-gray-900">{item.name}</div>
+                  <span className="shrink-0 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-800">{item.category}</span>
+                </div>
+                <div className="mt-1 text-xs leading-relaxed text-gray-600">{item.desc}</div>
+                <div className="mt-2 text-xs font-bold text-blue-700">📍 Google Maps で查看 →</div>
+              </div>
+            </div>
+          </a>
+        ))}
+      </div>
+      <div className="mt-2 text-[10px] text-gray-500">店家營業日、排隊及臨時休業可能變動，請以 Google Maps 當日資訊與店家公告為準。</div>
+    </div>
+  );
+}
+
+
+const DAILY_GUIDES = [
+  {
+    label: "抵達日",
+    headline: "先順利抵達飯店，不安排硬性景點",
+    pace: "輕鬆",
+    best: "入境後直接搭 N’EX 前往新宿；抵達飯店後只安排附近晚餐與便利商店補給。",
+    weather: "若班機或入境延誤，直接取消晚間活動，不影響後續行程。",
+    food: "歌舞伎町或新宿東口附近找晚餐；避免排隊名店。",
+    photo: "抵達飯店後可拍哥吉拉頭與歌舞伎町夜景。",
+    pack: ["護照與 N’EX 車票", "行動電源", "薄外套"],
+    backup: "若太累，入住後直接休息。"
+  },
+  {
+    label: "富士山日",
+    headline: "早出發、先看富士山，再處理午餐與甜點",
+    pace: "早起・轉乘較多",
+    best: "優先安排大石公園與忍野八海；抵達河口湖站後先確認回程車票與巴士時刻。",
+    weather: "富士山早上通常較容易看清楚；若雲量增加，先去大石公園，再移動到忍野八海。",
+    food: "在大石公園、忍野八海或河口湖站卡片中選餐廳，直接開 Google Maps。",
+    photo: "大石公園湖畔、忍野八海湧泉與富士山背景。",
+    pack: ["防曬與帽子", "雨具", "暈車藥", "飲用水"],
+    backup: "若富士山完全被雲遮住，保留忍野八海與湖畔散步，提早回新宿。"
+  },
+  {
+    label: "登山日",
+    headline: "依天氣與體力選擇纜車、吊椅或步行",
+    pace: "中等至高",
+    best: "上山建議纜車＋1號路；回程可依天候與體力選纜車或吊椅。",
+    weather: "下雨、強風或地面濕滑時，不選吊椅；高溫時增加補水與休息。",
+    food: "山腳吃蕎麥麵、山上吃天狗燒，下山後可到 TAKAO COFFEE。",
+    photo: "霞台、藥王院與山頂展望。",
+    pack: ["止滑鞋", "毛巾", "水與鹽分補給", "防曬", "輕便雨衣"],
+    backup: "若天候不佳，改逛 TAKAO 599 MUSEUM、山腳咖啡與短程散步。"
+  },
+  {
+    label: "東京東側",
+    headline: "淺草早到、晴空塔中午、不忍池傍晚",
+    pace: "中等",
+    best: "淺草寺與仲見世先走，之後到晴空塔；傍晚再去不忍池，最後回新宿。",
+    weather: "午後雷雨時，可延長晴空塔商場停留，縮短不忍池。",
+    food: "淺草適合小吃，晴空塔適合午餐，上野適合晚餐。",
+    photo: "雷門、隅田川與晴空塔、不忍池夕景。",
+    pack: ["折疊傘", "防曬", "行動電源"],
+    backup: "下雨時以晴空塔、商場與上野室內景點為主。"
+  },
+  {
+    label: "彈性選擇日",
+    headline: "橫濱與麻布台之丘二選一",
+    pace: "彈性",
+    best: "想看港景選橫濱；想減少交通與保留晚間燈光秀，選築地＋麻布台之丘。",
+    weather: "大雨或酷熱時優先選麻布台之丘；天氣穩定且想看海港則選橫濱。",
+    food: "Plan B 可在築地吃早午餐；Plan A 可在橫濱中華街或港未來用餐。",
+    photo: "橫濱港景，或麻布台建築與東京鐵塔。",
+    pack: ["折疊傘", "防曬", "購物袋"],
+    backup: "Plan B 最容易縮短，必要時可直接回新宿休息。"
+  },
+  {
+    label: "回程日",
+    headline: "以準時抵達機場為唯一優先",
+    pace: "保守",
+    best: "前一晚完成打包與 N’EX 劃位，早上不安排景點。",
+    weather: "雨天要多抓步行與進站時間。",
+    food: "早餐以便利商店、飯店或車站外帶為主。",
+    photo: "不特別安排拍照，避免錯過班機。",
+    pack: ["護照", "機票與登機資訊", "退稅商品", "行李秤"],
+    backup: "若 N’EX 異常，立即改查 Skyliner 或機場巴士。"
+  }
+];
+
+function DailyAssistant({ activeDay, dayTitle, weatherData, day8Plan }) {
+  const guide = DAILY_GUIDES[Math.min(activeDay, DAILY_GUIDES.length - 1)];
+  const rainy = weatherData?.hourly?.slice(0, 10).some(h => Number(h.pp || 0) >= 50);
+  const hot = weatherData?.hourly?.slice(0, 10).some(h => Number(h.temp || 0) >= 32);
+  const weatherAdvice = rainy
+    ? "即時預報顯示降雨機率偏高：優先室內景點、攜帶折疊傘，並替戶外行程保留縮短空間。"
+    : hot
+      ? "即時預報可能偏熱：中午增加室內休息，每人準備足夠飲水與鹽分補給。"
+      : guide.weather;
+  return (
+    <section className="mb-4 overflow-hidden rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-sky-50 shadow-sm">
+      <div className="border-b border-indigo-100 px-4 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-black tracking-widest text-indigo-600">TOKYO TRAVEL ASSISTANT</div>
+            <h2 className="mt-1 text-lg font-black text-gray-900">🤖 今日旅遊建議｜{guide.label}</h2>
+          </div>
+          <span className="shrink-0 rounded-full bg-indigo-600 px-3 py-1 text-xs font-black text-white">體力：{guide.pace}</span>
+        </div>
+        <p className="mt-2 text-sm font-bold leading-relaxed text-indigo-950">{guide.headline}</p>
+      </div>
+      <div className="grid gap-2 p-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-gray-200 bg-white p-3">
+          <div className="text-xs font-black text-gray-500">🧭 最佳走法</div>
+          <p className="mt-1 text-xs leading-relaxed text-gray-700">{activeDay === 4 ? `${guide.best}目前選擇：${day8Plan === "A" ? "Plan A 橫濱" : "Plan B 築地・麻布台之丘・都廳燈光秀"}。` : guide.best}</p>
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-3">
+          <div className="text-xs font-black text-gray-500">🌦️ 天氣應變</div>
+          <p className="mt-1 text-xs leading-relaxed text-gray-700">{weatherAdvice}</p>
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-3">
+          <div className="text-xs font-black text-gray-500">🍽️ 用餐策略</div>
+          <p className="mt-1 text-xs leading-relaxed text-gray-700">{guide.food}</p>
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-3">
+          <div className="text-xs font-black text-gray-500">📷 拍照重點</div>
+          <p className="mt-1 text-xs leading-relaxed text-gray-700">{guide.photo}</p>
+        </div>
+      </div>
+      <div className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
+        <div className="rounded-xl bg-gray-900 p-3 text-white">
+          <div className="text-xs font-black text-gray-300">🎒 今日攜帶</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">{guide.pack.map((x, i) => <span key={i} className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold">{x}</span>)}</div>
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <div className="text-xs font-black text-amber-800">🅱️ 備案</div>
+          <p className="mt-1 text-xs leading-relaxed text-amber-950">{guide.backup}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const DAY_COLORS = ["#F62E36", "#FF9500", "#00BB85", "#009BBF", "#8F76D6", "#B6007A", "#F15A22", "#00AC9B"];
-const STORAGE_KEY = "tokyo-planner-v5";
+const STORAGE_KEY = "tokyo-planner-travel-assistant-v1";
 
 /* 預載行程:8/4–8/9 */
 const byId = Object.fromEntries(SPOTS.map(s => [s.id, s]));
@@ -377,6 +602,7 @@ function TokyoPlanner() {
   const [wxTab, setWxTab] = useState("24h");
   const [takaoUpMode, setTakaoUpMode] = useState("cable");
   const [takaoDownMode, setTakaoDownMode] = useState("cable");
+  const [day8Plan, setDay8Plan] = useState("A");
 
   /* 抓天氣:多來源接力 Open-Meteo → wttr.in(+7Timer) → AI查詢 */
   const fetchWeather = async (loc) => {
@@ -522,6 +748,22 @@ function TokyoPlanner() {
     setActiveDay(a => Math.max(0, Math.min(a, days.length - 2)));
   };
 
+  const applyDay8Plan = (plan) => {
+    setDay8Plan(plan);
+    update(d => {
+      const idx = d.findIndex(day => day.title.startsWith("8/8"));
+      if (idx < 0) return;
+      if (plan === "A") {
+        d[idx].title = "8/8 橫濱（Plan A）";
+        d[idx].spots = [mk("gracery"), mk("yokohama"), mk("gracery")];
+      } else {
+        d[idx].title = "8/8 築地・麻布台・都廳燈光秀（Plan B）";
+        d[idx].spots = [mk("gracery"), mk("tsukiji"), mk("azabudai"), mk("gracery"), mk("tocho"), mk("gracery")];
+      }
+    });
+    setExpanded(null);
+  };
+
   const dayColor = DAY_COLORS[activeDay % DAY_COLORS.length];
   const spots = days[activeDay]?.spots || [];
   const wloc = dayLocOf(days[activeDay]);
@@ -575,8 +817,8 @@ function TokyoPlanner() {
       <header className="bg-white border-b border-gray-300 px-4 py-4">
         <div className="max-w-2xl mx-auto flex items-baseline justify-between">
           <div>
-            <h1 className="text-2xl font-black tracking-tight">東京行程規劃 <span className="text-sm font-medium text-gray-500">TOKYO TRANSIT PLANNER</span></h1>
-            <p className="text-xs text-gray-500 mt-1">以最近車站規劃每日路線・班距與首末班為平日參考值，實際時刻請以站內看板或乘換案內為準</p>
+            <h1 className="text-2xl font-black tracking-tight">東京旅遊助手 <span className="text-sm font-medium text-gray-500">TOKYO TRAVEL ASSISTANT</span></h1>
+            <p className="text-xs text-gray-500 mt-1">整合每日行程、天氣、交通、美食、體力與備案；時刻與營業資訊請以當日官方公告為準</p>
           </div>
           <div className="text-right shrink-0 ml-2">
             <div className="text-xs text-gray-500">日本時間</div>
@@ -586,6 +828,12 @@ function TokyoPlanner() {
       </header>
 
       <main className="max-w-2xl mx-auto px-4 pb-24">
+        <div className="mt-4 grid grid-cols-4 gap-2">
+          <a href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" className="rounded-xl border border-gray-200 bg-white p-2 text-center text-xs font-black shadow-sm hover:bg-gray-50"><div className="text-xl">🗺️</div>Maps</a>
+          <a href="https://translate.google.com/?sl=auto&tl=ja" target="_blank" rel="noopener noreferrer" className="rounded-xl border border-gray-200 bg-white p-2 text-center text-xs font-black shadow-sm hover:bg-gray-50"><div className="text-xl">🈶</div>翻譯</a>
+          <a href="https://www.google.com/search?q=東京+運行情報" target="_blank" rel="noopener noreferrer" className="rounded-xl border border-gray-200 bg-white p-2 text-center text-xs font-black shadow-sm hover:bg-gray-50"><div className="text-xl">🚆</div>運行資訊</a>
+          <a href="https://www.google.com/search?q=Japan+emergency+numbers" target="_blank" rel="noopener noreferrer" className="rounded-xl border border-gray-200 bg-white p-2 text-center text-xs font-black shadow-sm hover:bg-gray-50"><div className="text-xl">🆘</div>緊急資訊</a>
+        </div>
         {/* 天數頁籤 */}
         <div className="flex gap-2 overflow-x-auto py-4 -mx-1 px-1">
           {days.map((d, i) => (
@@ -659,6 +907,38 @@ function TokyoPlanner() {
           )}
           {w?.src && <div className="text-[10px] text-gray-400 mt-1 text-right">資料來源:{w.src}・當地時間</div>}
         </div>
+
+        <DailyAssistant activeDay={activeDay} dayTitle={days[activeDay]?.title} weatherData={w} day8Plan={day8Plan} />
+
+        {/* 8/8 行程備案切換 */}
+        {(activeDay === 4 || days[activeDay]?.title?.startsWith("8/8")) && (
+          <div className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="font-black text-indigo-900">🧭 8/8 行程備案</div>
+                <div className="mt-1 text-xs text-indigo-700">當天可依體力與天氣，在橫濱與東京都心方案間切換。</div>
+              </div>
+              <span className="rounded-full bg-indigo-700 px-2 py-1 text-[10px] font-bold text-white">星期六</span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button onClick={() => applyDay8Plan("A")}
+                className={`rounded-lg border px-3 py-3 text-left transition ${day8Plan === "A" ? "border-indigo-700 bg-indigo-700 text-white shadow" : "border-indigo-200 bg-white text-gray-800"}`}>
+                <div className="text-sm font-black">Plan A｜橫濱</div>
+                <div className={`mt-1 text-[11px] ${day8Plan === "A" ? "text-indigo-100" : "text-gray-500"}`}>港未來、紅磚倉庫、中華街</div>
+              </button>
+              <button onClick={() => applyDay8Plan("B")}
+                className={`rounded-lg border px-3 py-3 text-left transition ${day8Plan === "B" ? "border-indigo-700 bg-indigo-700 text-white shadow" : "border-indigo-200 bg-white text-gray-800"}`}>
+                <div className="text-sm font-black">Plan B｜東京都心</div>
+                <div className={`mt-1 text-[11px] ${day8Plan === "B" ? "text-indigo-100" : "text-gray-500"}`}>築地早午餐 → 麻布台之丘 → 都廳燈光秀</div>
+              </button>
+            </div>
+            {day8Plan === "B" && (
+              <div className="mt-3 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs leading-relaxed text-gray-700">
+                <b>建議節奏：</b>08:30出發、09:00築地、11:30麻布台之丘、17:00回新宿休息與晚餐，晚上前往東京都廳。燈光秀的正式場次請於出發前確認。
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 當日行程 */}
         <div className="flex items-center justify-between mb-3">
@@ -810,6 +1090,28 @@ function TokyoPlanner() {
                         <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                           下雨、強風、帶小孩或體力不足時，建議至少一程選纜車。吊椅沒有封閉車廂，且通常比纜車更早結束營運，請於現場先確認末班時間。
                         </div>
+                      </div>
+                    )}
+
+                    {(s.id === "oishi" || s.id === "oshino" || s.id === "kawaguchiko") && (
+                      <FoodAssistant spotId={s.id} />
+                    )}
+
+                    {s.id === "tocho" && (
+                      <div className="rounded-xl border border-purple-200 bg-purple-50 p-3 text-xs">
+                        <div className="font-black text-purple-900">✨ TOKYO Night & Light</div>
+                        <div className="mt-1 leading-relaxed text-purple-800">東京都廳舍作為投影畫布的夜間活動。建議提早抵達都民廣場確認觀賞位置；正式上映時間與節目可能調整。</div>
+                        <a href={gmapSearch("東京都庁 都民広場 TOKYO Night & Light")} target="_blank" rel="noopener noreferrer"
+                          className="mt-2 inline-block rounded-lg bg-purple-700 px-3 py-2 font-bold text-white">📍 開啟 Google Maps</a>
+                      </div>
+                    )}
+
+                    {s.id === "azabudai" && (
+                      <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs">
+                        <div className="font-black text-sky-900">🏙️ 麻布台之丘建議停留</div>
+                        <div className="mt-1 leading-relaxed text-sky-800">可安排中央廣場、建築空間、商店與當期展覽。神谷町站5號出口直結，從築地搭日比谷線前往最順。</div>
+                        <a href={gmapSearch("麻布台ヒルズ")} target="_blank" rel="noopener noreferrer"
+                          className="mt-2 inline-block rounded-lg bg-sky-700 px-3 py-2 font-bold text-white">📍 開啟 Google Maps</a>
                       </div>
                     )}
 
